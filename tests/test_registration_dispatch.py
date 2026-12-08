@@ -123,14 +123,13 @@ def implementation_stubs(*, failures=(), real_profiler=False):
             "verl.workers.rollout",
             "verl.workers.rollout.replica",
             "verl.utils",
-            "verl.utils.distributed",
-            "verl.utils.distributed.device",
+            "verl.utils.device",
             "verl.plugin",
             "verl.plugin.platform",
         )
     )
     modules["verl.workers.rollout.replica"].RolloutReplicaRegistry = RolloutRegistry
-    device = modules["verl.utils.distributed.device"]
+    device = modules["verl.utils.device"]
     device.get_resource_name = mock.Mock(return_value="GPU")
     modules["verl.plugin.platform"].get_platform = mock.Mock(return_value=SimpleNamespace(vendor_name="nvidia"))
     real_import = builtins.__import__
