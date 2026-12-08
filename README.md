@@ -34,6 +34,7 @@ The platforms and engines in this repository are **reference implementations** �
 | Google TPU | v6e, v7x | tpu_dist | ✅ Supported | [User Guide](docs/accelerators/tpu/README.md), [GRPO example](https://github.com/verl-project/verl/tree/main/examples/tpu/grpo) |
 | AWS Trainium | Trainium2 | Neuron collectives / NIXL | Experimental | [User Guide](docs/accelerators/neuron/README.md) |
 | Biren | SUPA (CUDA-compatible) | BCCL | ✅ Example (requires vendor support) | [User Guide](docs/accelerators/supa/README.md) |
+| T-Head Zhenwu PPU | PPU-ZW810E (96 GiB, CUDA-compatible) | NCCL API / PCCL | ✅ Supported | [User Guide](docs/accelerators/ppu/README.md), [Quick Start](docs/accelerators/ppu/quick_start.md) |
 | AMD ROCm | MI300X / MI355X | RCCL; MoRI-IO weight sync | Platform built-in (verl core); Primus Megatron / MaxText engines and `mori` checkpoint engine here | [User Guide](docs/accelerators/rocm/README.md) |
 
 
@@ -72,6 +73,7 @@ verl_hardware_plugin/
 │   ├── metax/
 │   ├── mlu/
 │   ├── musa/
+│   ├── ppu/        # T-Head Zhenwu PPU
 │   ├── rocm/       # AMD ROCm (platform built into verl; Primus engines, checkpoint engine)
 │   ├── supa/       # Biren SUPA
 │   ├── tpu/        # Google TPU
@@ -112,6 +114,7 @@ verl (main framework)
             ├── PlatformRegistry.register("musa")     → PlatformMUSA
             ├── PlatformRegistry.register("tpu")      → PlatformTPU
             ├── PlatformRegistry.register("biren")    → PlatformSupa
+            ├── PlatformRegistry.register("ppu")      → PlatformPPU
             ├── PlatformRegistry.register("aws")      → PlatformNeuron
             │
             ├── EngineRegistry.register(device="cuda", vendor="flagos")
@@ -168,6 +171,7 @@ Each hardware platform provides a standalone user guide (following the structure
 - **[Moore Threads GPU](docs/accelerators/musa/README.md)** — Moore Threads GPU user guide
 - **[Google TPU](docs/accelerators/tpu/README.md)** — Google TPU platform guide
 - **[Biren SUPA](docs/accelerators/supa/README.md)** — Biren SUPA accelerator user guide
+- **[T-Head Zhenwu PPU](docs/accelerators/ppu/README.md)** — PPU-ZW810E installation, FSDP or Megatron + SGLang quick start, benchmark, and troubleshooting
 - **[AMD ROCm](docs/accelerators/rocm/README.md)** — Primus Megatron / MaxText (JAX) trainers and MoRI-IO weight sync on AMD GPUs
 
 - **[AWS Trainium](docs/accelerators/neuron/README.md)** — Experimental native TorchTitan/vLLM-Neuron integration on stable verl 0.9.1.
