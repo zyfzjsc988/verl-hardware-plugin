@@ -145,8 +145,35 @@ for both platforms. Device-specific PPU settings come from
 CUDA-compatible FSDP and SGLang 0.5.12; the PPU runtime must provide the matched
 vendor SDK packages.
 
-Set `PPU_DEVICE=810E` for these results. Set `TRAIN_STEPS=100` for the matched
-100-step comparison. If `TRAIN_STEPS` is omitted, the launcher follows
-`TOTAL_EPOCHS=15`, which is 1,740 steps for this dataset and batch size. For
-accuracy evaluation, keep Qwen3 thinking enabled and use sampling as specified
-above; do not use greedy decoding for thinking-mode validation.
+From the plugin checkout, export `VERL_SOURCE`, `MODEL_DIR` and `DATA_DIR` as in
+the [quick start](../quick_start.md#prepare-the-model-and-dataset). Use a fresh
+output directory for each run.
+
+```bash
+export PLUGIN_SOURCE="$PWD" PPU_DEVICE=810E
+launcher="$PLUGIN_SOURCE/scripts/accelerators/ppu/run_qwen3_0_6b_grpo.sh"
+HARDWARE=ppu TRAIN_BACKEND=fsdp TRAIN_STEPS=100 OUTPUT_DIR=ppu-fsdp-100 bash "$launcher"
+HARDWARE=nvidia TRAIN_BACKEND=fsdp TRAIN_STEPS=100 OUTPUT_DIR=h20-fsdp-100 bash "$launcher"
+unset TRAIN_STEPS
+HARDWARE=ppu TRAIN_BACKEND=megatron OUTPUT_DIR=ppu-megatron-full bash "$launcher"
+```
+
+| Training length | Default `EVAL_PROTOCOL` | Validation samples | Default `RUN_TIMEOUT` |
+| --- | --- | ---: | --- |
+| 1–100 explicit steps | `matched` | 4 | `4h` |
+| More than 100 steps or unset (15 epochs, 1,740 steps here) | `long_horizon` | 5 | `24h` |
+
+Both presets enable thinking and sampling with the settings above. The launcher
+sets SGLang's server seed to 42 for the shared training and validation server.
+Training retains five responses per prompt. A server seed alone does not ensure
+identical samples across platforms. Set `EVAL_PROTOCOL` and `RUN_TIMEOUT`
+independently, for example `TRAIN_STEPS=100 EVAL_PROTOCOL=long_horizon RUN_TIMEOUT=6h`.
+Extra Hydra overrides are forwarded last, e.g. `bash "$launcher" trainer.test_freq=10`.
+Keep validation frequency and sampling fixed across timed runs. In-training
+validation contributes to wall time, so a separate checkpoint evaluation does
+not have the same timing cost.
+
+`environment.txt` records the preset and timeout. Check `run.log` for the final
+overrides. `launcher_exit_status` preserves the command exit code (normally 124
+on timeout). `last_logged_step` is the last training step with console timing
+metrics, or `unknown` if none was logged. It may differ from the last checkpoint.

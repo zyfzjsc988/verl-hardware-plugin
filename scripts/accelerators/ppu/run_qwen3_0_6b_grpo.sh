@@ -23,6 +23,28 @@ if [[ -n $steps && ! $steps =~ ^[1-9][0-9]*$ ]]; then
     echo 'TRAIN_STEPS must be a positive integer when set' >&2
     exit 2
 fi
+# Pick the time budget by run length, even when overriding the sampling protocol.
+if [[ -n $steps && $steps -le 100 ]]; then
+    protocol=${EVAL_PROTOCOL:-matched}
+    run_timeout=${RUN_TIMEOUT:-4h}
+else
+    protocol=${EVAL_PROTOCOL:-long_horizon}
+    run_timeout=${RUN_TIMEOUT:-24h}
+fi
+case "$protocol" in
+    matched)      val_n=4 val_temperature=0.6 val_top_p=0.95 val_top_k=20 ;;
+    long_horizon) val_n=5 val_temperature=1.0 val_top_p=1.0 val_top_k=-1 ;;
+    *) echo 'EVAL_PROTOCOL must be matched or long_horizon' >&2; exit 2 ;;
+esac
+eval_args=(
+    +data.apply_chat_template_kwargs.enable_thinking=True
+    actor_rollout_ref.rollout.val_kwargs.do_sample=True
+    "actor_rollout_ref.rollout.val_kwargs.n=$val_n"
+    "actor_rollout_ref.rollout.val_kwargs.temperature=$val_temperature"
+    "actor_rollout_ref.rollout.val_kwargs.top_p=$val_top_p"
+    "actor_rollout_ref.rollout.val_kwargs.top_k=$val_top_k"
+    +actor_rollout_ref.rollout.engine_kwargs.sglang.random_seed=42
+)
 device_label=$HARDWARE
 if [[ $HARDWARE == ppu ]]; then
     export PPU_DEVICE=${PPU_DEVICE:-810E}
@@ -70,6 +92,8 @@ precheck() {
     date -Is
     printf 'verl_commit=%s\n' "$commit"
     printf 'hardware=%s\ndevice=%s\nbackend=%s\nsteps=%s\n' "$HARDWARE" "${PPU_DEVICE:-n/a}" "$TRAIN_BACKEND" "${steps:-epochs}"
+    printf 'eval_protocol=%s\nrun_timeout=%s\n' "$protocol" "$run_timeout"
+    printf '%s\n' "${eval_args[@]}"
     if [[ $HARDWARE == ppu ]]; then
         git -C "$PLUGIN_SOURCE" rev-parse HEAD || return
         ppu-smi || return
@@ -142,7 +166,8 @@ if [[ -n $steps ]]; then
     step_args=("trainer.total_training_steps=$steps")
 fi
 rc=0
-timeout --kill-after=60s "${RUN_TIMEOUT:-12h}" bash -o pipefail -x "$baseline" "${backend_args[@]}" "${step_args[@]}" \
+timeout --kill-after=60s "$run_timeout" bash -o pipefail -x "$baseline" "${backend_args[@]}" "${step_args[@]}" \
+    "${eval_args[@]}" \
     trainer.resume_mode=disable "$logger" trainer.default_local_dir="$PWD/checkpoints" \
     actor_rollout_ref.actor.use_torch_compile=False \
     +actor_rollout_ref.rollout.engine_kwargs.sglang.attention_backend=triton \
@@ -152,7 +177,13 @@ timeout --kill-after=60s "${RUN_TIMEOUT:-12h}" bash -o pipefail -x "$baseline" "
     global_profiler.tool=null \
     +ray_kwargs.ray_init.include_dashboard=False +ray_kwargs.ray_init.address=local \
     "+ray_kwargs.ray_init._node_ip_address=$RAY_NODE_IP" \
-    data.dataloader_num_workers=0 >run.log 2>&1 || rc=$?
+    data.dataloader_num_workers=0 "$@" >run.log 2>&1 || rc=$?
 printf '%s\n' "$rc" >launcher_exit_status
+# The final validation can time out before a step reaches the console logger.
+awk '/timing_s\/step/ && match($0, /step:[0-9]+ - /) { step = substr($0, RSTART + 5, RLENGTH - 8) }
+     END { print (step == "" ? "unknown" : step) }' run.log >last_logged_step
+if [[ $rc == 124 ]]; then
+    printf 'Training timed out after %s (last logged step: %s)\n' "$run_timeout" "$(<last_logged_step)" >&2
+fi
 printf 'Training exit code: %s (log: %s/run.log)\n' "$rc" "$PWD"
 exit "$rc"

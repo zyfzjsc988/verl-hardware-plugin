@@ -78,5 +78,7 @@ Reports follow `benchmarks/<model>_<dataset>_<algorithm>.md`; images live under
   report documents the protocol and why greedy decoding is excluded. The shared launcher is
   `scripts/accelerators/ppu/run_qwen3_0_6b_grpo.sh`; device-specific runtime
   recipes live in `scripts/accelerators/ppu/recipes/` and are selected with
-  `PPU_DEVICE`. `TRAIN_STEPS` is optional: when omitted, `TOTAL_EPOCHS` controls
-  the run length.
+  `PPU_DEVICE`. Set `TRAIN_STEPS=100` for matched validation (4h timeout).
+  Omitting it selects 15 epochs with long-horizon validation (24h timeout).
+  See [reproduction instructions](benchmarks/qwen3_0_6b_gsm8k_grpo.md#reproduce)
+  for `EVAL_PROTOCOL`, `RUN_TIMEOUT` and additional Hydra overrides.
